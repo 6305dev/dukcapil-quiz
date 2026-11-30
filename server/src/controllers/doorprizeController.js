@@ -38,6 +38,21 @@ function ensureDoorprizeTable() {
           [DEFAULT_PRIZES]
         );
       }
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS doorprize_spins (
+          id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          prize_id BIGINT UNSIGNED NULL,
+          nama VARCHAR(150) NOT NULL,
+          warna VARCHAR(20) NOT NULL DEFAULT '#FFD84D',
+          spin_date DATE NOT NULL,
+          spun_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT fk_doorprize_spins_prize
+            FOREIGN KEY (prize_id) REFERENCES doorprize_prizes(id)
+            ON DELETE SET NULL,
+          INDEX idx_doorprize_spins_date (spin_date, id)
+        ) ENGINE=InnoDB
+      `);
     })().catch((err) => {
       tableReadyPromise = null;
       throw err;
@@ -56,6 +71,137 @@ function normalizeStok(stok) {
   const num = Number(stok);
   if (!Number.isFinite(num) || num < 0) return 0;
   return Math.floor(num);
+}
+
+function normalizeDateParam(input) {
+  const clean = sanitizeString(input || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(clean) ? clean : null;
+}
+
+// Public: get spin history for a specific date (defaults to today on server)
+async function getSpinHistory(req, res) {
+  try {
+    await ensureDoorprizeTable();
+    const requestedDate = normalizeDateParam(req.query.date);
+
+    let targetDate = requestedDate;
+    if (!targetDate) {
+      const [[dateRow]] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today");
+      targetDate = dateRow.today;
+    }
+
+    const [history] = await db.query(
+      `SELECT id,
+              prize_id,
+              nama,
+              warna,
+              DATE_FORMAT(spin_date, '%Y-%m-%d') AS spin_date,
+              DATE_FORMAT(spun_at, '%H.%i.%s') AS time_label,
+              UNIX_TIMESTAMP(spun_at) * 1000 AS timestamp
+       FROM doorprize_spins
+       WHERE spin_date = ?
+       ORDER BY id DESC`,
+      [targetDate]
+    );
+
+    return res.json({ date: targetDate, history });
+  } catch (err) {
+    console.error('getSpinHistory error:', err);
+    return res.status(500).json({ message: 'Gagal memuat riwayat putaran doorprize.' });
+  }
+}
+
+// Public/Event: record a spin result into database (and optionally decrement stock)
+async function recordSpin(req, res) {
+  try {
+    await ensureDoorprizeTable();
+    const { prize_id, deduct_stock } = req.body || {};
+    const prizeId = prize_id ? Number(prize_id) : null;
+
+    let cleanNama = sanitizeString(req.body?.nama || '');
+    let cleanWarna = normalizeHexColor(req.body?.warna || '#FFD84D');
+    let validPrizeId = null;
+    let updatedPrize = null;
+
+    if (prizeId && Number.isFinite(prizeId)) {
+      const [rows] = await db.query(
+        'SELECT id, nama, warna, stok, urutan, is_active FROM doorprize_prizes WHERE id = ?',
+        [prizeId]
+      );
+
+      if (rows.length > 0) {
+        const prize = rows[0];
+        validPrizeId = prize.id;
+        cleanNama = prize.nama;
+        cleanWarna = prize.warna || '#FFD84D';
+
+        if (deduct_stock && prize.stok !== null) {
+          await db.query(
+            'UPDATE doorprize_prizes SET stok = GREATEST(stok - 1, 0) WHERE id = ?',
+            [prize.id]
+          );
+          const [[refreshed]] = await db.query(
+            'SELECT id, nama, warna, stok, urutan, is_active FROM doorprize_prizes WHERE id = ?',
+            [prize.id]
+          );
+          updatedPrize = refreshed || null;
+        } else {
+          updatedPrize = prize;
+        }
+      }
+    }
+
+    if (!cleanNama) {
+      return res.status(400).json({ message: 'Data hadiah putaran tidak valid.' });
+    }
+
+    const [insertRes] = await db.query(
+      `INSERT INTO doorprize_spins (prize_id, nama, warna, spin_date, spun_at)
+       VALUES (?, ?, ?, CURDATE(), NOW())`,
+      [validPrizeId, cleanNama, cleanWarna]
+    );
+
+    const [[spinRow]] = await db.query(
+      `SELECT id,
+              prize_id,
+              nama,
+              warna,
+              DATE_FORMAT(spin_date, '%Y-%m-%d') AS spin_date,
+              DATE_FORMAT(spun_at, '%H.%i.%s') AS time_label,
+              UNIX_TIMESTAMP(spun_at) * 1000 AS timestamp
+       FROM doorprize_spins
+       WHERE id = ?`,
+      [insertRes.insertId]
+    );
+
+    return res.status(201).json({
+      message: 'Riwayat putaran berhasil disimpan.',
+      spin: spinRow,
+      prize: updatedPrize
+    });
+  } catch (err) {
+    console.error('recordSpin error:', err);
+    return res.status(500).json({ message: 'Gagal menyimpan riwayat putaran.' });
+  }
+}
+
+// Public/Event: clear spin history for a specific date (defaults to today)
+async function clearSpinHistory(req, res) {
+  try {
+    await ensureDoorprizeTable();
+    const requestedDate = normalizeDateParam(req.query.date);
+
+    if (requestedDate) {
+      await db.query('DELETE FROM doorprize_spins WHERE spin_date = ?', [requestedDate]);
+    } else {
+      await db.query('DELETE FROM doorprize_spins WHERE spin_date = CURDATE()');
+    }
+
+    return res.json({ message: 'Riwayat putaran hari ini berhasil dibersihkan.' });
+  } catch (err) {
+    console.error('clearSpinHistory error:', err);
+    return res.status(500).json({ message: 'Gagal membersihkan riwayat putaran.' });
+  }
 }
 
 // Public: get active prizes for spinning wheel
@@ -220,6 +366,9 @@ async function deletePrize(req, res) {
 module.exports = {
   ensureDoorprizeTable,
   getPublicPrizes,
+  getSpinHistory,
+  recordSpin,
+  clearSpinHistory,
   claimPrize,
   getAdminPrizes,
   createPrize,

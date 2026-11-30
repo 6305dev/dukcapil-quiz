@@ -62,8 +62,8 @@
           <button
             type="button"
             :disabled="isSpinning || loading"
-            @click="fetchPrizes"
-            title="Muat Ulang Hadiah"
+            @click="refreshWheelData"
+            title="Muat Ulang Hadiah & Riwayat"
             class="nb-btn flex h-10 w-10 items-center justify-center bg-white text-[#111111] hover:bg-[#FFFBEB] disabled:opacity-50"
           >
             <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" :stroke-width="2.5" />
@@ -276,30 +276,41 @@
             </div>
           </div>
 
-          <!-- Riwayat Pemenang Sesi Ini -->
+          <!-- Riwayat Pemenang Hari Ini -->
           <div class="nb-card p-5">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <Trophy class="h-5 w-5 text-[#111111]" :stroke-width="2.5" />
-                <h2 class="text-base font-extrabold">Riwayat Putaran</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <Trophy class="h-5 w-5 shrink-0 text-[#111111]" :stroke-width="2.5" />
+                  <h2 class="text-base font-extrabold">
+                    Riwayat Putaran
+                    <span v-if="spinHistory.length > 0">({{ spinHistory.length }})</span>
+                  </h2>
+                </div>
+                <p v-if="historyDateLabel" class="mt-0.5 text-[11px] font-semibold text-neutral-500">
+                  {{ historyDateLabel }}
+                </p>
               </div>
               <button
-                v-if="spinHistory.length > 0"
+                v-if="auth.isAdmin && spinHistory.length > 0"
                 type="button"
-                @click="spinHistory = []"
+                @click="handleClearHistory"
                 class="text-xs font-bold text-neutral-500 underline hover:text-[#111111]"
               >
                 Bersihkan
               </button>
             </div>
 
-            <div v-if="spinHistory.length === 0" class="mt-4 rounded-xl bg-neutral-100 p-4 text-center text-xs font-semibold text-neutral-500">
-              Belum ada putaran pada sesi ini.
+            <div v-if="historyLoading && spinHistory.length === 0" class="mt-4 rounded-xl bg-neutral-100 p-4 text-center text-xs font-semibold text-neutral-500">
+              Memuat riwayat putaran hari ini...
+            </div>
+            <div v-else-if="spinHistory.length === 0" class="mt-4 rounded-xl bg-neutral-100 p-4 text-center text-xs font-semibold text-neutral-500">
+              Belum ada putaran pada hari ini.
             </div>
             <div v-else class="mt-3 max-h-48 space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="(item, idx) in spinHistory"
-                :key="item.timestamp + '-' + idx"
+                :key="item.id || item.timestamp + '-' + idx"
                 class="flex items-center justify-between rounded-xl border-2 border-[#111111] bg-[#FFFDF7] px-3 py-2"
               >
                 <div class="flex min-w-0 items-center gap-2.5">
@@ -422,17 +433,66 @@ const bulbPhase = ref(0);
 const selectedPrize = ref(null);
 const winnerModalOpen = ref(false);
 const spinHistory = ref([]);
+const historyLoading = ref(false);
+const activeHistoryDate = ref('');
 const highlightedSegmentId = ref(null);
 
 let spinRafId = null;
 let confettiRafId = null;
 let bulbIntervalId = null;
 let pointerKickTimeout = null;
+let dayCheckIntervalId = null;
 
 const backPath = computed(() => {
   if (!auth.isAuthenticated) return '/login';
   return auth.isAdmin ? '/admin/dashboard' : '/peserta/dashboard';
 });
+
+const historyDateLabel = computed(() => {
+  const raw = activeHistoryDate.value;
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return new Date().toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+  const [year, month, day] = raw.split('-').map(Number);
+  const dateObj = new Date(year, month - 1, day);
+  return dateObj.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+});
+
+function getLocalDateIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function mapHistoryItem(row) {
+  return {
+    id: row.id,
+    prizeId: row.prize_id,
+    nama: row.nama,
+    warna: row.warna || '#FFD84D',
+    spinDate: row.spin_date,
+    timestamp: Number(row.timestamp || Date.now()),
+    timeLabel:
+      row.time_label ||
+      new Date(Number(row.timestamp || Date.now())).toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      })
+  };
+}
 
 function toggleMute() {
   isMuted.value = !isMuted.value;
@@ -593,6 +653,39 @@ async function fetchPrizes() {
   }
 }
 
+async function fetchSpinHistory(dateStr = getLocalDateIso()) {
+  historyLoading.value = true;
+  try {
+    const { data } = await api.get('/doorprize/history', {
+      params: { date: dateStr }
+    });
+    activeHistoryDate.value = data.date || dateStr;
+    spinHistory.value = (data.history || []).map(mapHistoryItem);
+  } catch (err) {
+    console.error('Gagal memuat riwayat putaran:', err);
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+async function refreshWheelData() {
+  await Promise.all([fetchPrizes(), fetchSpinHistory(getLocalDateIso())]);
+}
+
+async function handleClearHistory() {
+  if (!auth.isAdmin || spinHistory.value.length === 0) return;
+  if (!window.confirm('Bersihkan seluruh riwayat putaran untuk hari ini?')) return;
+
+  try {
+    const targetDate = activeHistoryDate.value || getLocalDateIso();
+    await api.delete('/doorprize/history', { params: { date: targetDate } });
+    spinHistory.value = [];
+  } catch (err) {
+    console.error('Gagal membersihkan riwayat putaran:', err);
+    alert(err.response?.data?.message || 'Gagal membersihkan riwayat putaran.');
+  }
+}
+
 function spinWheel() {
   if (isSpinning.value || prizes.value.length === 0) return;
 
@@ -680,28 +773,49 @@ async function finishSpin(winningIndex) {
   playDoorprizeTrumpet(isMuted.value);
   launchConfetti();
 
-  spinHistory.value.unshift({
-    id: won.id,
-    nama: won.nama,
-    warna: won.warna,
-    timestamp: Date.now(),
-    timeLabel: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  });
+  const shouldDeduct = Boolean(autoDeductStock.value && won.stok !== null);
+  const todayIso = getLocalDateIso();
+  if (activeHistoryDate.value && activeHistoryDate.value !== todayIso) {
+    // Jika hari telah berganti tepat sebelum putaran selesai, sinkronkan ke hari baru
+    spinHistory.value = [];
+    activeHistoryDate.value = todayIso;
+  }
 
-  // Jika stok terbatas & autoDeductStock aktif, kurangi stok di server
-  if (autoDeductStock.value && won.stok !== null) {
-    try {
-      const { data } = await api.post(`/doorprize/prizes/${won.id}/claim`);
-      if (data.prize) {
-        // Perbarui daftar hadiah untuk putaran berikutnya
-        const { data: refreshed } = await api.get('/doorprize/prizes');
-        prizes.value = refreshed.prizes || [];
-        await nextTick();
-        drawWheel();
-      }
-    } catch (err) {
-      console.warn('Gagal memperbarui stok hadiah:', err);
+  try {
+    const { data } = await api.post('/doorprize/history', {
+      prize_id: won.id,
+      nama: won.nama,
+      warna: won.warna,
+      deduct_stock: shouldDeduct
+    });
+
+    if (data.spin) {
+      activeHistoryDate.value = data.spin.spin_date || todayIso;
+      spinHistory.value.unshift(mapHistoryItem(data.spin));
     }
+
+    if (shouldDeduct && data.prize) {
+      const { data: refreshed } = await api.get('/doorprize/prizes');
+      prizes.value = refreshed.prizes || [];
+      await nextTick();
+      drawWheel();
+    }
+  } catch (err) {
+    console.warn('Gagal menyimpan riwayat putaran ke database:', err);
+    // Fallback tampilan lokal bila koneksi sementara terganggu
+    spinHistory.value.unshift({
+      id: `local-${Date.now()}`,
+      prizeId: won.id,
+      nama: won.nama,
+      warna: won.warna,
+      spinDate: todayIso,
+      timestamp: Date.now(),
+      timeLabel: new Date().toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      })
+    });
   }
 }
 
@@ -816,11 +930,18 @@ watch(
 );
 
 onMounted(async () => {
-  await fetchPrizes();
+  await Promise.all([fetchPrizes(), fetchSpinHistory(getLocalDateIso())]);
   window.addEventListener('resize', handleResize);
   bulbIntervalId = setInterval(() => {
     bulbPhase.value = (bulbPhase.value + 1) % 2;
   }, 280);
+  // Pantau pergantian hari (lewat tengah malam) agar riwayat otomatis menyesuaikan hari yang berlaku
+  dayCheckIntervalId = setInterval(() => {
+    const todayIso = getLocalDateIso();
+    if (!isSpinning.value && activeHistoryDate.value && activeHistoryDate.value !== todayIso) {
+      fetchSpinHistory(todayIso);
+    }
+  }, 30000);
 });
 
 onUnmounted(() => {
@@ -828,6 +949,7 @@ onUnmounted(() => {
   if (spinRafId) cancelAnimationFrame(spinRafId);
   if (confettiRafId) cancelAnimationFrame(confettiRafId);
   if (bulbIntervalId) clearInterval(bulbIntervalId);
+  if (dayCheckIntervalId) clearInterval(dayCheckIntervalId);
   if (pointerKickTimeout) clearTimeout(pointerKickTimeout);
 });
 </script>

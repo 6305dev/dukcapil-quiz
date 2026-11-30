@@ -99,3 +99,17 @@ CREATE TABLE IF NOT EXISTS doorprize_prizes (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_doorprize_active_urutan (is_active, urutan)
 ) ENGINE=InnoDB;
+
+-- 4.7 doorprize_spins
+CREATE TABLE IF NOT EXISTS doorprize_spins (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prize_id BIGINT UNSIGNED NULL,
+  nama VARCHAR(150) NOT NULL,
+  warna VARCHAR(20) NOT NULL DEFAULT '#FFD84D',
+  spin_date DATE NOT NULL,
+  spun_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_doorprize_spins_prize
+    FOREIGN KEY (prize_id) REFERENCES doorprize_prizes(id)
+    ON DELETE SET NULL,
+  INDEX idx_doorprize_spins_date (spin_date, id)
+) ENGINE=InnoDB;
