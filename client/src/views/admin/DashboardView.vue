@@ -88,7 +88,7 @@
               </td>
               <td class="px-5 py-3.5 text-center text-sm font-bold text-slate-900">{{ att.score }}</td>
               <td class="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
-                {{ new Date(att.started_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) }}
+                {{ formatDateTimeWita(att.started_at) }}
               </td>
             </tr>
           </tbody>
@@ -102,6 +102,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import api from '@/services/api';
 import StatCard from '@/components/StatCard.vue';
+import { formatDateTimeWita } from '@/utils/datetime';
 import { Users, ClipboardList, Activity, Award } from 'lucide-vue-next';
 
 const loading = ref(true);

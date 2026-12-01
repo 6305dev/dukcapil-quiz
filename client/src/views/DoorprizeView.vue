@@ -413,6 +413,7 @@ import {
   Eye,
   EyeOff
 } from 'lucide-vue-next';
+import { formatFullDateWita, formatTimeWita, getTodayIsoWita } from '@/utils/datetime';
 
 const auth = useAuthStore();
 
@@ -449,31 +450,11 @@ const backPath = computed(() => {
 });
 
 const historyDateLabel = computed(() => {
-  const raw = activeHistoryDate.value;
-  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    return new Date().toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    });
-  }
-  const [year, month, day] = raw.split('-').map(Number);
-  const dateObj = new Date(year, month - 1, day);
-  return dateObj.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
+  return formatFullDateWita(activeHistoryDate.value);
 });
 
 function getLocalDateIso() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getTodayIsoWita();
 }
 
 function mapHistoryItem(row) {
@@ -484,13 +465,7 @@ function mapHistoryItem(row) {
     warna: row.warna || '#FFD84D',
     spinDate: row.spin_date,
     timestamp: Number(row.timestamp || Date.now()),
-    timeLabel:
-      row.time_label ||
-      new Date(Number(row.timestamp || Date.now())).toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      })
+    timeLabel: row.time_label || formatTimeWita(Number(row.timestamp || Date.now()))
   };
 }
 
@@ -810,11 +785,7 @@ async function finishSpin(winningIndex) {
       warna: won.warna,
       spinDate: todayIso,
       timestamp: Date.now(),
-      timeLabel: new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      })
+      timeLabel: formatTimeWita(Date.now())
     });
   }
 }

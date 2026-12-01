@@ -73,7 +73,7 @@
                 {{ formatDuration(row.durasi_pengerjaan) }}
               </td>
               <td class="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
-                {{ new Date(row.started_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) }}
+                {{ formatDateTimeWita(row.started_at) }}
               </td>
             </tr>
           </tbody>
@@ -86,6 +86,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import api from '@/services/api';
+import { formatDateTimeWita } from '@/utils/datetime';
 import { Search } from 'lucide-vue-next';
 
 const scores = ref([]);

@@ -1,4 +1,5 @@
 require("dotenv").config();
+process.env.TZ = process.env.TZ || "Asia/Makassar";
 const express = require("express");
 const path = require("path");
 const cors = require("cors");
