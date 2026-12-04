@@ -40,13 +40,22 @@ async function fetchRanking() {
     const { data } = await api.get('/ranking', { params });
     const rows = Array.isArray(data.ranking) ? [...data.ranking] : [];
     rows.sort((a, b) => {
+      const aGroup = Number(a.total_attempt || 0) === 1 ? 0 : 1;
+      const bGroup = Number(b.total_attempt || 0) === 1 ? 0 : 1;
+      if (aGroup !== bGroup) return aGroup - bGroup;
+
       const scoreDiff = Number(b.skor_tertinggi || 0) - Number(a.skor_tertinggi || 0);
       if (scoreDiff !== 0) return scoreDiff;
 
       const timeDiff = Number(a.waktu_tercepat ?? Infinity) - Number(b.waktu_tercepat ?? Infinity);
       if (timeDiff !== 0) return timeDiff;
 
-      return Number(a.total_attempt || 0) - Number(b.total_attempt || 0);
+      const attemptDiff = Number(a.total_attempt || 0) - Number(b.total_attempt || 0);
+      if (attemptDiff !== 0) return attemptDiff;
+
+      const aFinished = a.attempt_terbaru ? new Date(a.attempt_terbaru).getTime() : Infinity;
+      const bFinished = b.attempt_terbaru ? new Date(b.attempt_terbaru).getTime() : Infinity;
+      return aFinished - bFinished;
     });
     ranking.value = rows.map((row, idx) => ({
       ...row,

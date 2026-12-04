@@ -388,16 +388,38 @@ async function getAttemptResult(req, res) {
     // Hitung posisi ranking peserta pada quiz ini
     const [rankRows] = await db.query(
       `SELECT u.id AS user_id,
-              MAX(a.score) AS skor_tertinggi,
-              MIN(TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW()))) AS waktu_tercepat,
-              COUNT(a.id) AS total_attempt,
+              best.skor_tertinggi,
+              COALESCE(
+                MIN(
+                  CASE
+                    WHEN COALESCE(a.score, 0) = COALESCE(best.skor_tertinggi, 0)
+                    THEN TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW()))
+                  END
+                ),
+                MIN(TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW())))
+              ) AS waktu_tercepat,
+              best.total_attempt,
               MAX(a.finished_at) AS attempt_terbaru
        FROM users u
+       JOIN (
+         SELECT user_id,
+                MAX(score) AS skor_tertinggi,
+                COUNT(id) AS total_attempt
+         FROM quiz_attempts
+         WHERE status IN ('finished', 'expired') AND quiz_id = ?
+         GROUP BY user_id
+       ) best ON best.user_id = u.id
        JOIN quiz_attempts a ON a.user_id = u.id
-       WHERE a.status IN ('finished', 'expired') AND u.role = 'peserta' AND a.quiz_id = ?
-       GROUP BY u.id
-       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, total_attempt ASC, attempt_terbaru ASC`,
-      [attempt.quiz_id]
+         AND a.status IN ('finished', 'expired') AND a.quiz_id = ?
+       WHERE u.role = 'peserta'
+       GROUP BY u.id, best.skor_tertinggi, best.total_attempt
+       ORDER BY
+         CASE WHEN best.total_attempt = 1 THEN 0 ELSE 1 END ASC,
+         best.skor_tertinggi DESC,
+         waktu_tercepat ASC,
+         best.total_attempt ASC,
+         attempt_terbaru ASC`,
+      [attempt.quiz_id, attempt.quiz_id]
     );
 
     const rankIndex = rankRows.findIndex((r) => Number(r.user_id) === Number(attempt.user_id));

@@ -493,24 +493,43 @@ async function getAdminRanking(req, res) {
   try {
     const quizId = req.query.quiz_id ? Number(req.query.quiz_id) : null;
 
-    let whereClause = "WHERE a.status IN ('finished', 'expired') AND u.role = 'peserta'";
-    const params = [];
-    if (quizId) {
-      whereClause += ' AND a.quiz_id = ?';
-      params.push(quizId);
-    }
+    const quizFilterSub = quizId ? 'AND quiz_id = ?' : '';
+    const quizFilterMain = quizId ? 'AND a.quiz_id = ?' : '';
+    const params = quizId ? [quizId, quizId] : [];
 
     const [rows] = await db.query(
       `SELECT u.id AS user_id, u.nik, u.nama, u.no_whatsapp,
-              MAX(a.score) AS skor_tertinggi,
-              MIN(TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW()))) AS waktu_tercepat,
+              best.skor_tertinggi,
+              COALESCE(
+                MIN(
+                  CASE
+                    WHEN COALESCE(a.score, 0) = COALESCE(best.skor_tertinggi, 0)
+                    THEN TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW()))
+                  END
+                ),
+                MIN(TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW())))
+              ) AS waktu_tercepat,
               MAX(a.finished_at) AS attempt_terbaru,
-              COUNT(a.id) AS total_attempt
+              best.total_attempt
        FROM users u
+       JOIN (
+         SELECT user_id,
+                MAX(score) AS skor_tertinggi,
+                COUNT(id) AS total_attempt
+         FROM quiz_attempts
+         WHERE status IN ('finished', 'expired') ${quizFilterSub}
+         GROUP BY user_id
+       ) best ON best.user_id = u.id
        JOIN quiz_attempts a ON a.user_id = u.id
-       ${whereClause}
-       GROUP BY u.id, u.nik, u.nama, u.no_whatsapp
-       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, total_attempt ASC, attempt_terbaru ASC`,
+         AND a.status IN ('finished', 'expired') ${quizFilterMain}
+       WHERE u.role = 'peserta'
+       GROUP BY u.id, u.nik, u.nama, u.no_whatsapp, best.skor_tertinggi, best.total_attempt
+       ORDER BY
+         CASE WHEN best.total_attempt = 1 THEN 0 ELSE 1 END ASC,
+         best.skor_tertinggi DESC,
+         waktu_tercepat ASC,
+         best.total_attempt ASC,
+         attempt_terbaru ASC`,
       params
     );
 
