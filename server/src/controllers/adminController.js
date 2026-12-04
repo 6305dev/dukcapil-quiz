@@ -510,7 +510,7 @@ async function getAdminRanking(req, res) {
        JOIN quiz_attempts a ON a.user_id = u.id
        ${whereClause}
        GROUP BY u.id, u.nik, u.nama, u.no_whatsapp
-       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, attempt_terbaru DESC`,
+       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, total_attempt ASC, attempt_terbaru ASC`,
       params
     );
 

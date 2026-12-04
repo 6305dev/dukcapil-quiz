@@ -4,7 +4,7 @@
       <div>
         <h1 class="text-2xl font-extrabold text-slate-900">Ranking Global Peserta</h1>
         <p class="mt-1 text-sm text-slate-500">
-          Kriteria peringkat: Skor Tertinggi &rarr; Waktu Tercepat &rarr; Attempt Terbaru.
+          Kriteria peringkat: Skor Tertinggi &rarr; Waktu Tercepat &rarr; Attempt Paling Sedikit (1x percobaan didahulukan).
         </p>
       </div>
 
@@ -37,7 +37,20 @@ async function fetchRanking() {
   try {
     const params = selectedQuizId.value ? { quiz_id: selectedQuizId.value } : {};
     const { data } = await api.get('/admin/ranking', { params });
-    ranking.value = data.ranking || [];
+    const rows = Array.isArray(data.ranking) ? [...data.ranking] : [];
+    rows.sort((a, b) => {
+      const scoreDiff = Number(b.skor_tertinggi || 0) - Number(a.skor_tertinggi || 0);
+      if (scoreDiff !== 0) return scoreDiff;
+
+      const timeDiff = Number(a.waktu_tercepat ?? Infinity) - Number(b.waktu_tercepat ?? Infinity);
+      if (timeDiff !== 0) return timeDiff;
+
+      return Number(a.total_attempt || 0) - Number(b.total_attempt || 0);
+    });
+    ranking.value = rows.map((row, idx) => ({
+      ...row,
+      rank: idx + 1
+    }));
   } finally {
     loading.value = false;
   }

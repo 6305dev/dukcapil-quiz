@@ -33,6 +33,7 @@
           </div>
           <p class="mt-0.5 font-mono text-[11px] font-medium text-neutral-500">
             {{ formatDuration(row.waktu_tercepat) }}
+            <span v-if="showAttempts && row.total_attempt">&bull; {{ row.total_attempt }}x</span>
           </p>
         </div>
 
@@ -127,8 +128,17 @@
             <td class="whitespace-nowrap px-5 py-4 text-center font-mono text-sm text-slate-600">
               {{ formatDuration(row.waktu_tercepat) }}
             </td>
-            <td v-if="showAttempts" class="whitespace-nowrap px-5 py-4 text-center text-sm text-slate-600">
-              {{ row.total_attempt }}x
+            <td v-if="showAttempts" class="whitespace-nowrap px-5 py-4 text-center text-sm">
+              <span
+                class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                :class="
+                  Number(row.total_attempt) === 1
+                    ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20'
+                    : 'bg-slate-100 text-slate-600'
+                "
+              >
+                {{ row.total_attempt }}x
+              </span>
             </td>
           </tr>
         </tbody>

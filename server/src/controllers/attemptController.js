@@ -390,12 +390,13 @@ async function getAttemptResult(req, res) {
       `SELECT u.id AS user_id,
               MAX(a.score) AS skor_tertinggi,
               MIN(TIMESTAMPDIFF(SECOND, a.started_at, COALESCE(a.finished_at, NOW()))) AS waktu_tercepat,
+              COUNT(a.id) AS total_attempt,
               MAX(a.finished_at) AS attempt_terbaru
        FROM users u
        JOIN quiz_attempts a ON a.user_id = u.id
        WHERE a.status IN ('finished', 'expired') AND u.role = 'peserta' AND a.quiz_id = ?
        GROUP BY u.id
-       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, attempt_terbaru DESC`,
+       ORDER BY skor_tertinggi DESC, waktu_tercepat ASC, total_attempt ASC, attempt_terbaru ASC`,
       [attempt.quiz_id]
     );
 
