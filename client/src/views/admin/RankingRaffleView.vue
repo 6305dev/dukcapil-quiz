@@ -1187,9 +1187,10 @@ const displayReelItems = computed(() => {
   if (reelItems.value.length >= 3) return reelItems.value;
   const source = eligibleCandidates.value.length > 0 ? eligibleCandidates.value : candidates.value;
   if (source.length === 0) return [];
-  const a = source[0];
-  const b = source[1 % source.length];
-  const c = source[2 % source.length];
+  const shuffled = shufflePool(source);
+  const a = shuffled[0];
+  const b = shuffled[1 % shuffled.length];
+  const c = shuffled[2 % shuffled.length];
   return [
     { ...a, _reelKey: 'idle-0' },
     { ...b, _reelKey: 'idle-1' },
@@ -1351,6 +1352,64 @@ function getGridCellTooltip(rankNum) {
   return `#${rankNum} ${candidate.nama} (Skor: ${candidate.skor_tertinggi})`;
 }
 
+function shufflePool(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = secureRandomInt(i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function takeNonSequentialCard(deckRef, sourcePool, prevCard = null, nextCard = null) {
+  if (sourcePool.length === 0) return null;
+  if (sourcePool.length === 1) return sourcePool[0];
+
+  if (deckRef.items.length === 0) {
+    deckRef.items = shufflePool(sourcePool);
+  }
+
+  const enforceRankGap = sourcePool.length >= 4;
+
+  // Prioritas 1: beda user DAN tidak berurutan nomor ranking-nya (selisih rank > 1)
+  let idx = deckRef.items.findIndex((c) => {
+    if (prevCard && c.user_id === prevCard.user_id) return false;
+    if (nextCard && c.user_id === nextCard.user_id) return false;
+    if (enforceRankGap) {
+      if (prevCard && Math.abs(Number(c.rank) - Number(prevCard.rank)) <= 1) return false;
+      if (nextCard && Math.abs(Number(c.rank) - Number(nextCard.rank)) <= 1) return false;
+    }
+    return true;
+  });
+
+  //Jika sisa kartu di dek kebetulan berdekatan, kocok ulang dek baru terlebih dahulu
+  if (idx === -1) {
+    deckRef.items = shufflePool(sourcePool);
+    idx = deckRef.items.findIndex((c) => {
+      if (prevCard && c.user_id === prevCard.user_id) return false;
+      if (nextCard && c.user_id === nextCard.user_id) return false;
+      if (enforceRankGap) {
+        if (prevCard && Math.abs(Number(c.rank) - Number(prevCard.rank)) <= 1) return false;
+        if (nextCard && Math.abs(Number(c.rank) - Number(nextCard.rank)) <= 1) return false;
+      }
+      return true;
+    });
+  }
+
+  // Fallback untuk pool kecil (2-3 peserta): cukup pastikan tidak sama dengan kartu sebelah
+  if (idx === -1) {
+    idx = deckRef.items.findIndex(
+      (c) => (!prevCard || c.user_id !== prevCard.user_id) && (!nextCard || c.user_id !== nextCard.user_id)
+    );
+  }
+
+  if (idx === -1) idx = 0;
+  const [picked] = deckRef.items.splice(idx, 1);
+  return picked;
+}
+
 function refreshIdleReel() {
   if (isDrawing.value) return;
   const pool = eligibleCandidates.value.length > 0 ? eligibleCandidates.value : candidates.value;
@@ -1359,13 +1418,16 @@ function refreshIdleReel() {
     reelPosition.value = 1;
     return;
   }
-  const top = pool[pool.length - 1];
-  const mid = pool[0];
-  const bot = pool[1 % pool.length];
+
+  const deck = { items: shufflePool(pool) };
+  const top = takeNonSequentialCard(deck, pool, null, null);
+  const mid = takeNonSequentialCard(deck, pool, top, null);
+  const bot = takeNonSequentialCard(deck, pool, mid, null);
+
   reelItems.value = [
-    { ...top, _reelKey: `idle-top-${top.user_id}` },
-    { ...mid, _reelKey: `idle-mid-${mid.user_id}` },
-    { ...bot, _reelKey: `idle-bot-${bot.user_id}` }
+    { ...top, _reelKey: `idle-top-${top.user_id}-${Date.now()}` },
+    { ...mid, _reelKey: `idle-mid-${mid.user_id}-${Date.now()}` },
+    { ...bot, _reelKey: `idle-bot-${bot.user_id}-${Date.now()}` }
   ];
   reelPosition.value = 1;
 }
@@ -1481,36 +1543,36 @@ function startDraw() {
   const winnerIdx = secureRandomInt(pool.length);
   const chosenWinner = pool[winnerIdx];
 
-  const TARGET_INDEX = 54;
+  const TARGET_INDEX = 56;
   const TOTAL_CARDS = TARGET_INDEX + 2;
   const currentVisible = displayReelItems.value;
   const fillerPool = pool.length >= 2 ? pool : candidates.value;
+  const deck = { items: shufflePool(fillerPool) };
+  const stamp = Date.now();
 
+  // Pertahankan 3 kartu awal yang sedang tampil agar transisi frame ke-0 mulus tanpa loncatan visual
   const strip = [];
-  strip.push({ ...(currentVisible[0] || chosenWinner), _reelKey: `r-0-${Date.now()}` });
-  strip.push({ ...(currentVisible[1] || chosenWinner), _reelKey: `r-1-${Date.now()}` });
+  const startTop = currentVisible[0] || takeNonSequentialCard(deck, fillerPool);
+  const startMid = currentVisible[1] || takeNonSequentialCard(deck, fillerPool, startTop);
+  const startBot = currentVisible[2] || takeNonSequentialCard(deck, fillerPool, startMid);
 
-  let prevUserId = strip[1].user_id;
-  for (let i = 2; i < TOTAL_CARDS; i++) {
+  strip.push({ ...startTop, _reelKey: `r-0-${stamp}` });
+  strip.push({ ...startMid, _reelKey: `r-1-${stamp}` });
+  strip.push({ ...startBot, _reelKey: `r-2-${stamp}` });
+
+  let prevCard = startBot;
+  for (let i = 3; i < TOTAL_CARDS; i++) {
     if (i === TARGET_INDEX) {
-      strip.push({ ...chosenWinner, _reelKey: `r-win-${i}-${Date.now()}` });
-      prevUserId = chosenWinner.user_id;
+      strip.push({ ...chosenWinner, _reelKey: `r-win-${i}-${stamp}` });
+      prevCard = chosenWinner;
       continue;
     }
 
-    let pick = fillerPool[secureRandomInt(fillerPool.length)];
-    if (fillerPool.length > 1) {
-      let guard = 0;
-      while (
-        (pick.user_id === prevUserId || (i === TARGET_INDEX - 1 && pick.user_id === chosenWinner.user_id)) &&
-        guard < 10
-      ) {
-        pick = fillerPool[secureRandomInt(fillerPool.length)];
-        guard++;
-      }
-    }
-    strip.push({ ...pick, _reelKey: `r-${i}-${Date.now()}` });
-    prevUserId = pick.user_id;
+    // Untuk kartu tepat sebelum pemenang (TARGET_INDEX - 1), pastikan juga tidak berurutan dengan pemenang
+    const upcomingConstraint = i === TARGET_INDEX - 1 ? chosenWinner : null;
+    const pick = takeNonSequentialCard(deck, fillerPool, prevCard, upcomingConstraint);
+    strip.push({ ...pick, _reelKey: `r-${i}-${stamp}` });
+    prevCard = pick;
   }
 
   reelItems.value = strip;
