@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const adminController = require('../controllers/adminController');
 const doorprizeController = require('../controllers/doorprizeController');
+const rankingRaffleController = require('../controllers/rankingRaffleController');
 const authenticate = require('../middleware/auth');
 const isAdmin = require('../middleware/isAdmin');
 
@@ -36,5 +37,15 @@ router.get('/doorprize', doorprizeController.getAdminPrizes);
 router.post('/doorprize', doorprizeController.createPrize);
 router.put('/doorprize/:id', doorprizeController.updatePrize);
 router.delete('/doorprize/:id', doorprizeController.deletePrize);
+
+// Ranking Top 100 Raffle
+router.get('/ranking-raffle', rankingRaffleController.getRaffleState);
+router.post('/ranking-raffle/winners', rankingRaffleController.recordWinner);
+router.patch('/ranking-raffle/winners/:id/forfeit', rankingRaffleController.forfeitWinner);
+router.delete('/ranking-raffle/winners/:id', rankingRaffleController.deleteWinner);
+router.delete('/ranking-raffle/reset', rankingRaffleController.resetRaffle);
+router.post('/ranking-raffle/prizes', rankingRaffleController.createPrize);
+router.put('/ranking-raffle/prizes/:id', rankingRaffleController.updatePrize);
+router.delete('/ranking-raffle/prizes/:id', rankingRaffleController.deletePrize);
 
 module.exports = router;

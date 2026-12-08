@@ -113,3 +113,40 @@ CREATE TABLE IF NOT EXISTS doorprize_spins (
     ON DELETE SET NULL,
   INDEX idx_doorprize_spins_date (spin_date, id)
 ) ENGINE=InnoDB;
+
+-- 4.8 ranking_raffle_prizes
+CREATE TABLE IF NOT EXISTS ranking_raffle_prizes (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nama VARCHAR(150) NOT NULL,
+  kuota INT NOT NULL DEFAULT 1,
+  urutan INT NOT NULL DEFAULT 1,
+  warna VARCHAR(20) NOT NULL DEFAULT '#FFD84D',
+  ikon VARCHAR(40) NOT NULL DEFAULT 'gift',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_raffle_prizes_urutan (urutan, id)
+) ENGINE=InnoDB;
+
+-- 4.9 ranking_raffle_winners
+CREATE TABLE IF NOT EXISTS ranking_raffle_winners (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prize_id BIGINT UNSIGNED NOT NULL,
+  quiz_id BIGINT UNSIGNED NULL DEFAULT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  rank_number INT NOT NULL,
+  nik VARCHAR(16) NOT NULL,
+  nama VARCHAR(100) NOT NULL,
+  no_whatsapp VARCHAR(20) NOT NULL,
+  skor_tertinggi INT NOT NULL DEFAULT 0,
+  waktu_tercepat INT NULL DEFAULT NULL,
+  status ENUM('won', 'forfeited') NOT NULL DEFAULT 'won',
+  won_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_raffle_winners_prize
+    FOREIGN KEY (prize_id) REFERENCES ranking_raffle_prizes(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_raffle_winners_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_raffle_winner_user (user_id),
+  INDEX idx_raffle_winners_prize_status (prize_id, status)
+) ENGINE=InnoDB;

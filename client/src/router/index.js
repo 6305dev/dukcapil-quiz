@@ -16,6 +16,12 @@ const routes = [
     component: () => import('@/views/DoorprizeView.vue')
   },
   {
+    path: '/undian',
+    name: 'admin-undian',
+    component: () => import('@/views/admin/RankingRaffleView.vue'),
+    meta: { requiresAuth: true, role: 'admin' }
+  },
+  {
     path: '/',
     component: AuthLayout,
     meta: { guestOnly: true },
@@ -103,6 +109,10 @@ const routes = [
         path: 'ranking',
         name: 'admin-ranking',
         component: () => import('@/views/admin/RankingView.vue')
+      },
+      {
+        path: 'undian',
+        redirect: (to) => ({ path: '/undian', query: to.query })
       },
       {
         path: 'doorprize',

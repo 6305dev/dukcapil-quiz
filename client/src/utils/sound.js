@@ -254,3 +254,89 @@ export function playDoorprizeTrumpet(muted = false) {
     ctx.resume().then(trigger).catch(() => {});
   }
 }
+
+/**
+ * Efek suara klik mesin slot & perpindahan lampu Grid 1-100 saat undian berlangsung.
+ * @param {number} speedRatio - 0..1 (1 = guliran awal cepat, 0 = melambat menjelang berhenti)
+ * @param {boolean} muted - apakah audio di-mute
+ */
+export function playRaffleSlotTick(speedRatio = 0.5, muted = false) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+
+  const now = ctx.currentTime;
+  const clamped = Math.max(0, Math.min(1, speedRatio));
+
+  // Gabungan bunyi klik mekanis drum + blip elektronik papan spotlight
+  const osc = ctx.createOscillator();
+  const blip = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'triangle';
+  blip.type = 'sine';
+
+  const basePitch = 520 + clamped * 440;
+  const duration = 0.03 + (1 - clamped) * 0.025;
+  const peak = 0.13 + (1 - clamped) * 0.1;
+
+  osc.frequency.setValueAtTime(basePitch * 1.45, now);
+  osc.frequency.exponentialRampToValueAtTime(220 + clamped * 110, now + duration);
+
+  blip.frequency.setValueAtTime(basePitch, now);
+  blip.frequency.exponentialRampToValueAtTime(basePitch * 0.72, now + duration);
+
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1050 + clamped * 350, now);
+  filter.Q.setValueAtTime(1.5, now);
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(peak, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(filter);
+  blip.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  blip.start(now);
+  osc.stop(now + duration + 0.01);
+  blip.stop(now + duration + 0.01);
+}
+
+/**
+ * Denting akord singkat (lock-in chime) tepat ketika nama pemenang terkunci di tengah slot.
+ * @param {boolean} muted - apakah audio di-mute
+ */
+export function playRaffleLockChime(muted = false) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+
+  const now = ctx.currentTime;
+  const notes = [
+    { freq: 880, offset: 0, dur: 0.11 },
+    { freq: 1318.5, offset: 0.055, dur: 0.2 }
+  ];
+
+  notes.forEach(({ freq, offset, dur }) => {
+    const t0 = now + offset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.linearRampToValueAtTime(0.2, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  });
+}

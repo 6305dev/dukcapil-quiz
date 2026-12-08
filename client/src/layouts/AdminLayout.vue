@@ -94,6 +94,7 @@ import {
   HelpCircle,
   FileBarChart2,
   Trophy,
+  Sparkles,
   Gift,
   Dices,
   LogOut,
@@ -113,6 +114,7 @@ const navItems = [
   { to: '/admin/questions', label: 'Kelola Soal', icon: HelpCircle },
   { to: '/admin/scores', label: 'Skor Peserta', icon: FileBarChart2 },
   { to: '/admin/ranking', label: 'Ranking Global', icon: Trophy },
+  { to: '/undian', label: 'Undian Peserta', icon: Sparkles },
   { to: '/admin/doorprize', label: 'Kelola Doorprize', icon: Gift },
   { to: '/doorprize', label: 'Spinning Wheel', icon: Dices }
 ];
